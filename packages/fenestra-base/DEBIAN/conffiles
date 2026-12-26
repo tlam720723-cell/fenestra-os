@@ -1,0 +1,4 @@
+/etc/apt/preferences.d/mozilla.pref
+/etc/apt/preferences.d/no-snapd.pref
+/etc/apt/sources.list.d/fenestra.sources
+/etc/default/grub.d/40-fenestra.cfg

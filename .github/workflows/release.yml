@@ -1,0 +1,114 @@
+name: Release Fenestra OS Update
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (defaults to VERSION file)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install APT repository build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev apt-utils gnupg
+
+      - name: Determine release version
+        id: meta
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            VER="${{ inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          else
+            VER="$(tr -d '[:space:]' < VERSION)"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Import APT GPG signing key
+        if: ${{ secrets.APT_GPG_PRIVATE_KEY != '' }}
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')"
+          echo "GPG_KEY_ID=${KEY_ID}" >> "$GITHUB_ENV"
+          mkdir -p packages/fenestra-base/root/usr/share/keyrings
+          gpg --batch --yes --export "$KEY_ID" > packages/fenestra-base/root/usr/share/keyrings/fenestra-archive-keyring.gpg
+
+      - name: Build .deb packages and signed APT repository
+        env:
+          GITHUB_REPO: ${{ github.repository }}
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/build-debs.sh "${{ steps.meta.outputs.version }}"
+          ./scripts/build-apt-repo.sh "${{ steps.meta.outputs.version }}"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact (APT repository)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          NOTES_FILE="$(mktemp)"
+          python3 - "$VER" "$NOTES_FILE" <<'PY'
+          import re, sys
+          from pathlib import Path
+          ver, out_path = sys.argv[1], Path(sys.argv[2])
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8") if Path("CHANGELOG.md").is_file() else ""
+          m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+          body = m.group(1).strip() if m else f"Fenestra OS {ver} release."
+          out_path.write_text(body + "\n", encoding="utf-8")
+          PY
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.deb dist/SHA256SUMS dist/manifest.json --clobber
+            gh release edit "$TAG" --title "Fenestra OS ${VER}" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" dist/*.deb dist/SHA256SUMS dist/manifest.json \
+              --title "Fenestra OS ${VER}" \
+              --notes-file "$NOTES_FILE"
+          fi
+
+  deploy-pages:
+    needs: build-and-release
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy APT repository to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Privileged helper for Fenestra Update (invoked via pkexec or systemd timer).
+
+Strictly allowlisted subcommands:
+  refresh [--notify]
+  install-all
+  install-fenestra
+  install-release
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+LIB_DIR = Path(__file__).resolve().parent.parent / "lib" / "fenestra-updater"
+if LIB_DIR.is_dir():
+    sys.path.insert(0, str(LIB_DIR))
+else:
+    sys.path.insert(0, "/usr/lib/fenestra-updater")
+
+import core  # noqa: E402
+
+
+def main() -> int:
+    if os.geteuid() != 0:
+        print("fenestra-update-helper must be run as root.", file=sys.stderr)
+        return 1
+
+    if len(sys.argv) < 2:
+        print("Usage: fenestra-update-helper <refresh|install-all|install-fenestra|install-release>", file=sys.stderr)
+        return 2
+
+    action = sys.argv[1]
+    flags = set(sys.argv[2:])
+
+    if action == "refresh":
+        status = core.check_updates(refresh_apt=True, log_cb=print)
+        if "--notify" in flags and status.get("has_updates"):
+            cfg = core.load_config()
+            if cfg.notify_on_updates:
+                parts = []
+                if status.get("os_update_available") and status.get("latest_release"):
+                    parts.append(f"Fenestra OS {status['latest_release']['version']}")
+                n_fen = len(status.get("fenestra_updates", []))
+                n_sys = len(status.get("system_updates", []))
+                if n_fen:
+                    parts.append(f"{n_fen} Fenestra package(s)")
+                if n_sys:
+                    parts.append(f"{n_sys} Ubuntu update(s)")
+                core.notify_desktop_users(
+                    "Fenestra OS Updates Available",
+                    f"{', '.join(parts)} ready to install. Open Fenestra Update to apply.",
+                )
+        return 0
+
+    if action == "install-all":
+        return 0 if core.install_updates(mode="all", log_cb=print) else 1
+
+    if action == "install-fenestra":
+        return 0 if core.install_updates(mode="fenestra", log_cb=print) else 1
+
+    if action == "install-release":
+        return 0 if core.install_updates(mode="release", log_cb=print) else 1
+
+    print(f"Unknown action: {action}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

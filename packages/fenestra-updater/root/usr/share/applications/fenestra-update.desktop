@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Fenestra Update
+GenericName=System Updater
+Comment=Check for and install Fenestra OS and Ubuntu security updates
+Exec=/usr/bin/fenestra-update-gui
+Icon=fenestra-logo
+Terminal=false
+Categories=System;Settings;PackageManager;
+Keywords=update;upgrade;fenestra;windows update;packages;security;
+StartupNotify=true

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fenestra session setup
+Exec=/usr/local/bin/fenestra-session-setup
+OnlyShowIn=XFCE;
+NoDisplay=true
+Terminal=false

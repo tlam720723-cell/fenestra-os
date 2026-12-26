@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""CLI interface for Fenestra Update."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+LIB_DIR = Path(__file__).resolve().parent.parent / "lib" / "fenestra-updater"
+if LIB_DIR.is_dir():
+    sys.path.insert(0, str(LIB_DIR))
+else:
+    sys.path.insert(0, "/usr/lib/fenestra-updater")
+
+import core  # noqa: E402
+
+HELPER_BIN = "/usr/bin/fenestra-update-helper"
+
+
+def print_status(status: dict) -> None:
+    os_info = status["os"]
+    print(f"Fenestra OS {os_info['version']} ({os_info['base']})")
+    print(f"Repository : {status['github_repo']} (channel: {status['channel']})")
+    print(f"Last check : {status['checked_at']}")
+    if status.get("github_error"):
+        print(f"GitHub     : {status['github_error']}")
+    elif status.get("latest_release"):
+        rel = status["latest_release"]
+        flag = " [UPDATE AVAILABLE]" if status["os_update_available"] else " (up to date)"
+        print(f"Latest rel : v{rel['version']}{flag}")
+
+    fen = status["fenestra_updates"]
+    sys_u = status["system_updates"]
+    print(f"Fenestra   : {len(fen)} package update(s)")
+    for p in fen:
+        print(f"  - {p['name']}: {p['current_version']} -> {p['new_version']}")
+    print(f"Ubuntu sys : {len(sys_u)} package update(s)")
+    for p in sys_u[:15]:
+        print(f"  - {p['name']}: {p['current_version']} -> {p['new_version']}")
+    if len(sys_u) > 15:
+        print(f"  ... and {len(sys_u) - 15} more")
+
+    if status.get("reboot_required"):
+        print("Restart    : REQUIRED to complete installed updates")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="fenestra-update",
+        description="Fenestra Update — check for and install Fenestra OS updates",
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    p_check = sub.add_parser("check", help="Check GitHub Releases and APT for updates")
+    p_check.add_argument("--refresh", action="store_true", help="Refresh APT cache (uses sudo/pkexec if needed)")
+    p_check.add_argument("--json", action="store_true", help="Output raw JSON")
+
+    p_status = sub.add_parser("status", help="Show last cached update status")
+    p_status.add_argument("--json", action="store_true", help="Output raw JSON")
+
+    p_install = sub.add_parser("install", help="Download and install available updates")
+    p_install.add_argument(
+        "--fenestra-only",
+        action="store_true",
+        help="Install only Fenestra OS updates (skip Ubuntu system updates)",
+    )
+
+    p_hist = sub.add_parser("history", help="Show past installed updates")
+    p_hist.add_argument("--json", action="store_true", help="Output raw JSON")
+
+    sub.add_parser("gui", help="Launch the Fenestra Update graphical interface")
+
+    args = parser.parse_args()
+    cmd = args.command or "check"
+
+    if cmd == "gui":
+        return subprocess.call(["/usr/bin/fenestra-update-gui"])
+
+    if cmd == "history":
+        hist = core.load_history()
+        if args.json:
+            print(json.dumps(hist, indent=2))
+            return 0
+        if not hist:
+            print("No update history recorded yet.")
+            return 0
+        for item in hist:
+            print(
+                f"[{item.get('timestamp', '')}] {item.get('status', '?').upper():9s} "
+                f"v{item.get('from_version', '?')} -> v{item.get('to_version', '?')} | {item.get('summary', '')}"
+            )
+        return 0
+
+    if cmd == "status":
+        status = core.load_cached_status() or core.check_updates(refresh_apt=False)
+        if args.json:
+            print(json.dumps(status, indent=2))
+        else:
+            print_status(status)
+        return 0
+
+    if cmd == "check":
+        if args.refresh and os.geteuid() != 0 and Path(HELPER_BIN).exists():
+            rc = subprocess.call(["sudo", HELPER_BIN, "refresh"])
+            if rc != 0:
+                return rc
+            status = core.load_cached_status() or core.check_updates(refresh_apt=False)
+        else:
+            status = core.check_updates(
+                refresh_apt=bool(args.refresh),
+                log_cb=None if args.json else print,
+            )
+        if args.json:
+            print(json.dumps(status, indent=2))
+        else:
+            print_status(status)
+        return 0
+
+    if cmd == "install":
+        helper_cmd = "install-fenestra" if args.fenestra_only else "install-all"
+        if os.geteuid() == 0:
+            ok = core.install_updates(
+                mode="fenestra" if args.fenestra_only else "all",
+                log_cb=print,
+            )
+            return 0 if ok else 1
+        return subprocess.call(["sudo", HELPER_BIN, helper_cmd])
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

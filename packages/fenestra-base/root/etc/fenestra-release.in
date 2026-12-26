@@ -1,0 +1,6 @@
+FENESTRA_NAME="Fenestra OS"
+FENESTRA_VERSION="@VERSION@"
+FENESTRA_BASE="Ubuntu 24.04 LTS (noble)"
+FENESTRA_CHANNEL="stable"
+FENESTRA_GITHUB_REPO="tlam720723-cell/fenestra-os"
+FENESTRA_APT_URL="https://tlam720723-cell.github.io/fenestra-os/apt"

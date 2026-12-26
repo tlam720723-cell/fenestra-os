@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+VERSION="@VERSION@"
+PRETTY="Fenestra OS ${VERSION} (Ubuntu 24.04 base)"
+
+# Update os-release in place (preserving Ubuntu symlink target if present)
+if [ -e /etc/os-release ]; then
+    OS_RELEASE_TARGET="$(readlink -f /etc/os-release)"
+    if grep -q '^PRETTY_NAME=' "$OS_RELEASE_TARGET"; then
+        sed -i "s|^PRETTY_NAME=.*|PRETTY_NAME=\"${PRETTY}\"|" "$OS_RELEASE_TARGET"
+    else
+        printf '\nPRETTY_NAME="%s"\n' "$PRETTY" >> "$OS_RELEASE_TARGET"
+    fi
+fi
+
+# Update /etc/issue banner
+printf 'Fenestra OS %s \\n \\l\n\n' "$VERSION" > /etc/issue
+
+# Refresh hicolor icon cache if available
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+
+exit 0

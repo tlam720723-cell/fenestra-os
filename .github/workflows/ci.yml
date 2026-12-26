@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate-and-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: |
+          bash -n scripts/*.sh
+          bash -n packages/fenestra-desktop/root/usr/local/bin/fenestra-session-setup
+          sh -n packages/fenestra-base/DEBIAN/postinst
+          sh -n packages/fenestra-desktop/DEBIAN/postinst
+          sh -n packages/fenestra-updater/DEBIAN/postinst
+          sh -n packages/fenestra-updater/DEBIAN/prerm
+
+      - name: Validate Python updater modules
+        run: |
+          python3 -m py_compile \
+            packages/fenestra-updater/root/usr/lib/fenestra-updater/__init__.py \
+            packages/fenestra-updater/root/usr/lib/fenestra-updater/core.py \
+            packages/fenestra-updater/root/usr/lib/fenestra-updater/gui.py \
+            packages/fenestra-updater/root/usr/bin/fenestra-update \
+            packages/fenestra-updater/root/usr/bin/fenestra-update-gui \
+            packages/fenestra-updater/root/usr/bin/fenestra-update-helper
+
+      - name: Build Debian packages
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/build-debs.sh
+
+      - name: Inspect built packages
+        run: |
+          for deb in dist/*.deb; do
+            echo "=== $deb ==="
+            dpkg-deb --info "$deb"
+            dpkg-deb --contents "$deb"
+          done
+
+      - name: Upload built .deb artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenestra-os-debs
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS
+            dist/manifest.json

@@ -1,0 +1,7 @@
+# Fenestra OS: put our desktop defaults first in the XDG config search path.
+# Users' own settings in ~/.config still take precedence.
+case ":${XDG_CONFIG_DIRS:-}:" in
+    *:/etc/xdg/xdg-fenestra:*) ;;
+    *) XDG_CONFIG_DIRS="/etc/xdg/xdg-fenestra:${XDG_CONFIG_DIRS:-/etc/xdg}"
+       export XDG_CONFIG_DIRS ;;
+esac

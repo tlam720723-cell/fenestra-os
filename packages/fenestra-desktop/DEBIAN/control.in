@@ -1,0 +1,33 @@
+Package: fenestra-desktop
+Version: @VERSION@
+Section: metapackages
+Priority: optional
+Architecture: all
+Maintainer: Fenestra OS <fenestra-os@users.noreply.github.com>
+Depends: fenestra-base (= @VERSION@),
+ fenestra-updater (>= @VERSION@),
+ lightdm,
+ lightdm-gtk-greeter,
+ xfce4-panel,
+ xfce4-session,
+ xfce4-settings,
+ xfce4-whiskermenu-plugin,
+ xfdesktop4,
+ xfwm4,
+ thunar,
+ xfce4-notifyd,
+ xfce4-terminal,
+ xfce4-taskmanager,
+ xfce4-screenshooter,
+ xfce4-power-manager,
+ xfce4-pulseaudio-plugin,
+ xfce4-clipman-plugin,
+ network-manager-gnome,
+ policykit-1-gnome,
+ pipewire-pulse,
+ wireplumber
+Recommends: firefox, galculator, mousepad, ristretto, parole, xarchiver, blueman, git
+Description: Fenestra OS Windows-familiar XFCE desktop environment
+ Installs and configures the Fenestra OS desktop experience: XFCE panel and
+ Whisker Menu defaults, LightDM greeter styling, keyboard shortcuts, and
+ first-login session setup.

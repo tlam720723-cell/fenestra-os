@@ -1,0 +1,13 @@
+Package: fenestra-updater
+Version: @VERSION@
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Fenestra OS <fenestra-os@users.noreply.github.com>
+Depends: python3, python3-gi, gir1.2-gtk-3.0, apt, ca-certificates, policykit-1 | polkitd
+Recommends: xfce4-notifyd, libnotify-bin
+Description: Fenestra Update - Windows-Update-style OS updater backed by GitHub
+ Provides a GTK3 Settings-style updater GUI, CLI tool (fenestra-update),
+ Polkit privileged helper, and systemd background check timer that deliver
+ Fenestra OS releases and Ubuntu security updates via GitHub Pages APT and
+ GitHub Releases.

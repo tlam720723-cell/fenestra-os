@@ -1,0 +1,50 @@
+#!/bin/bash
+# Fenestra OS per-user session setup (started from XDG autostart on every login).
+STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/fenestra"
+MARKER="$STATE_DIR/setup-done-v1"
+WALLPAPER=/usr/share/backgrounds/fenestra/default.svg
+
+xq() { xfconf-query "$@" 2>/dev/null; }
+
+first_login() {
+    sleep 2
+    xdg-user-dirs-update 2>/dev/null
+
+    # Wallpaper on every connected monitor (xfdesktop keys are per monitor name)
+    local m ws base
+    for m in $(xrandr --listmonitors 2>/dev/null | awk 'NR>1 {print $NF}') 0; do
+        for ws in 0 1 2 3; do
+            base="/backdrop/screen0/monitor${m}/workspace${ws}"
+            xq -c xfce4-desktop -p "$base/last-image"  -n -t string -s "$WALLPAPER" ||
+                xq -c xfce4-desktop -p "$base/last-image" -s "$WALLPAPER"
+            xq -c xfce4-desktop -p "$base/image-style" -n -t int -s 5 ||
+                xq -c xfce4-desktop -p "$base/image-style" -s 5
+        done
+    done
+
+    # Windows doesn't restore the previous session's apps
+    xq -c xfce4-session -p /general/SaveOnExit -n -t bool -s false ||
+        xq -c xfce4-session -p /general/SaveOnExit -s false
+
+    mkdir -p "$STATE_DIR" && touch "$MARKER"
+}
+
+live_session() {
+    local src=/usr/share/applications/fenestra-install.desktop desk dst
+    [ -f "$src" ] || return
+    desk="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
+    [ -z "$desk" ] || [ "$desk" = "$HOME" ] && desk="$HOME/Desktop"
+    mkdir -p "$desk"
+    dst="$desk/fenestra-install.desktop"
+    if [ ! -e "$dst" ]; then
+        cp "$src" "$dst"
+    fi
+    chmod +x "$dst"
+    # mark launcher as trusted so Xfce runs it without a warning
+    gio set -t string "$dst" metadata::xfce-exe-checksum \
+        "$(sha256sum "$dst" | cut -d' ' -f1)" 2>/dev/null
+}
+
+[ -f "$MARKER" ] || first_login
+grep -qw 'boot=casper' /proc/cmdline && live_session
+exit 0

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Mirror system XDG XFCE defaults into /etc/skel for newly created user accounts
+if [ -d /etc/xdg/xdg-fenestra/xfce4 ]; then
+    mkdir -p /etc/skel/.config/xfce4
+    cp -a /etc/xdg/xdg-fenestra/xfce4/. /etc/skel/.config/xfce4/
+fi
+
+exit 0

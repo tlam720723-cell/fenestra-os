@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for Fenestra OS and Ubuntu system updates
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/fenestra-update-helper refresh --notify
+Nice=10
+IOSchedulingClass=idle
