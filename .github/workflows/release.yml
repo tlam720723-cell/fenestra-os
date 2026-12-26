@@ -49,15 +49,18 @@ jobs:
           echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
 
       - name: Import APT GPG signing key
-        if: ${{ secrets.APT_GPG_PRIVATE_KEY != '' }}
         env:
           APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
         run: |
-          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
-          KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')"
-          echo "GPG_KEY_ID=${KEY_ID}" >> "$GITHUB_ENV"
-          mkdir -p packages/fenestra-base/root/usr/share/keyrings
-          gpg --batch --yes --export "$KEY_ID" > packages/fenestra-base/root/usr/share/keyrings/fenestra-archive-keyring.gpg
+          if [ -n "${APT_GPG_PRIVATE_KEY:-}" ]; then
+            printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+            KEY_ID="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')"
+            echo "GPG_KEY_ID=${KEY_ID}" >> "$GITHUB_ENV"
+            mkdir -p packages/fenestra-base/root/usr/share/keyrings
+            gpg --batch --yes --export "$KEY_ID" > packages/fenestra-base/root/usr/share/keyrings/fenestra-archive-keyring.gpg
+          else
+            echo "APT_GPG_PRIVATE_KEY secret not set; skipping GPG signing."
+          fi
 
       - name: Build .deb packages and signed APT repository
         env:
